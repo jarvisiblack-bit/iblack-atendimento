@@ -102,7 +102,7 @@ html,body{background:#000;min-height:100vh;font-family:-apple-system,BlinkMacSys
 
 
   <div id="aviso-recesso" style="display:none;margin:0 0 14px;padding:10px 12px;border-radius:10px;background:rgba(167,139,250,.06);border:.5px solid rgba(167,139,250,.22);color:#A1A1AA;font-size:12px;line-height:1.45">
-    <b style="color:#C4B5FD;font-weight:600">Unidade R. Joaquim Nabuco em recesso</b> &mdash; reabre em 04/01. At&eacute; l&aacute;, fale com nossos vendedores do Shopping Akash e do Shopping Catua&iacute;.
+    <b style="color:#C4B5FD;font-weight:600">Unidade R. Joaquim Nabuco em recesso</b> &mdash; reabre em 04/01. At&eacute; l&aacute;, fale com nossos vendedores <span id="aviso-lojas">do Shopping Akash e do Shopping Catua&iacute;</span>.
   </div>
 
   <div id="sec-on" class="sec" style="display:none">Online agora</div>
@@ -180,10 +180,19 @@ const EXC={
   "2026-12-25":{},
   "2027-01-01":{}
 };
+// Ajuste de horário de uma pessoa num dia (os outros seguem a escala normal).
+const AJ={
+  "2026-12-31":{"Thaysson":"11:40-18:00","Ingryd":"11:40-18:00","Melyna":"10:00-18:00"},
+  "2027-01-02":{"Horácio":"10:00-19:05","Pedro":"10:00-13:00"}
+};
 // Ausências longas (férias/recesso): de/até inclusive. Durante o período o card mostra o aviso e o plantão fica desligado.
 const AUS={
   "Matheus":{de:"2026-12-24",ate:"2027-01-03",msg:"Volta dia 04/01"},
-  "Luan":{de:"2026-12-24",ate:"2027-01-03",msg:"Volta dia 04/01"}
+  "Luan":{de:"2026-12-24",ate:"2027-01-03",msg:"Volta dia 04/01"},
+  "Melyna":{de:"2027-01-01",ate:"2027-01-03",msg:"Volta dia 04/01"},
+  "Thaysson":{de:"2027-01-01",ate:"2027-01-03",msg:"Volta dia 04/01"},
+  "Ingryd":{de:"2027-01-01",ate:"2027-01-03",msg:"Volta dia 04/01"},
+  "Setor Técnico":{de:"2026-12-28",ate:"2027-01-03",msg:"Volta dia 04/01"}
 };
 // Troca de loja a partir de uma data (inclusive).
 const MUDA={
@@ -192,7 +201,7 @@ const MUDA={
 function lojaOn(v,d){const m=MUDA[v.nome];return(m&&dk(d)>=m.de)?m.loja:v.loja;}
 function aus(v,d){const a=AUS[v.nome];if(!a)return null;const k=dk(d);return(k>=a.de&&k<=a.ate)?a:null;}
 function dk(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-function shiftOn(v,d){if(aus(v,d))return null;const e=EXC[dk(d)];if(e&&v.loja)return e[v.nome]||null;return v.ag[d.getDay()]||null;}
+function shiftOn(v,d){if(aus(v,d))return null;const aj=AJ[dk(d)];if(aj&&aj[v.nome])return aj[v.nome];const e=EXC[dk(d)];if(e&&v.loja)return e[v.nome]||null;return v.ag[d.getDay()]||null;}
 function toM(s){const[h,m]=s.split(':').map(Number);return h*60+m;}
 function getStatus(v,now){
   if(v.liberado===false)return{on:false,plantao:false,bloq:true,lbl:'Em breve'};
@@ -207,7 +216,7 @@ function getStatus(v,now){
       if(v.plantao[relevantDay]&&!aus(v,rd))return{on:false,plantao:true,lbl:'Plantão'};
     }
   }
-  const ab=aus(v,now);if(ab)return{on:false,plantao:false,lbl:ab.msg};
+  const ab=aus(v,now);if(ab)return{on:false,plantao:false,aus:true,lbl:ab.msg};
   const sh=shiftOn(v,now);
   if(!sh){for(let d=1;d<=7;d++){const nd=new Date(now);nd.setDate(now.getDate()+d);const s2=shiftOn(v,nd);if(s2)return{on:false,plantao:false,lbl:'Offline — volta '+s2.split('-')[0]};}return{on:false,plantao:false,lbl:'Offline'};}
   const[si,sf]=sh.split('-'),s=toM(si),e=toM(sf);
@@ -236,6 +245,13 @@ function cardOutro(v){
   const img=v.foto&&F[v.foto]
     ?`<img src="${F[v.foto]}" class="av-outro ${v.st.on?'av-outro-on':''}" alt="${v.nome}">`
     :`<div class="av-init" style="width:40px;height:40px;font-size:14px">${v.nome[0]}</div>`;
+  if(v.st.aus)return`<div class="card-outro" style="cursor:default" aria-disabled="true">
+    ${img}<div class="info" style="margin-left:10px">
+      <div class="nome-outro">${v.nome}</div>
+      <div class="role-outro" style="color:#EF4444">${v.st.lbl}</div>
+    </div>
+    <span class="wbtn-outro outro-off">Offline</span>
+  </div>`;
   return`<a class="card-outro" href="${v.wa}" target="_blank" data-ga="click_canal" data-ga-k1="canal" data-ga-v1="${v.nome}" data-ga-k2="funcao" data-ga-v2="${v.role}">
     ${img}<div class="info" style="margin-left:10px">
       <div class="nome-outro">${v.nome}</div>
@@ -249,7 +265,7 @@ function render(){
   const now=new Date();
   const h=now.getHours(),m=now.getMinutes();
   document.getElementById('clk').textContent=(h<10?'0':'')+h+':'+(m<10?'0':'')+m;
-  const k=dk(now);document.getElementById('aviso-recesso').style.display=(k>='2026-12-24'&&k<='2027-01-03')?'block':'none';
+  const k=dk(now);document.getElementById('aviso-recesso').style.display=(k>='2026-12-24'&&k<='2027-01-03')?'block':'none';document.getElementById('aviso-lojas').textContent=k>='2027-01-01'?'do Shopping Catuaí':'do Shopping Akash e do Shopping Catuaí';
   const ativos=V.filter(v=>v.ativo).map(v=>({...v,loja:lojaOn(v,now),st:getStatus(v,now)}));
   const on=ativos.filter(v=>v.st.on);
   const plantao=ativos.filter(v=>!v.st.on&&v.st.plantao);
